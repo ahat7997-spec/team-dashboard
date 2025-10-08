@@ -1,0 +1,441 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Team Performance Dashboard (Updated)</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    /* ===== styles kept mostly from your version with small additions ===== */
+    body { box-sizing:border-box; font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial; margin:0; padding:20px; background: linear-gradient(135deg,#667eea 0%,#764ba2 100%); min-height:100vh; }
+    .container { max-width:1400px; margin:0 auto; background:white; border-radius:16px; box-shadow:0 20px 40px rgba(0,0,0,0.1); overflow:hidden; position:relative; }
+    .dashboard-header { background: linear-gradient(135deg,#4f46e5 0%,#7c3aed 100%); color:white; padding:24px 30px; display:flex; align-items:center; justify-content:space-between; gap:12px; }
+    .title-block { display:flex; flex-direction:column; }
+    .dashboard-title { font-size:1.6rem; margin:0; font-weight:700; }
+    .dashboard-subtitle { font-size:0.9rem; margin:6px 0 0; opacity:0.95; }
+    .header-actions { display:flex; gap:10px; align-items:center; }
+    .btn { padding:8px 14px; border-radius:8px; border:2px solid #4f46e5; background:white; color:#4f46e5; font-weight:600; cursor:pointer; }
+    .btn.primary { background:#4f46e5; color:white; border-color:#4f46e5; }
+    .btn.ghost { background:transparent; color:white; border-color:rgba(255,255,255,0.2); }
+    .week-selector { padding:16px 24px; background:#f8fafc; border-bottom:1px solid #e2e8f0; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; }
+    .controls-row { display:flex; gap:10px; align-items:center; }
+    select, input[type="number"] { padding:8px; border-radius:6px; border:2px solid #4f46e5; }
+    .table-container { overflow-x:auto; padding:20px; }
+    table.performance-table { width:100%; border-collapse:collapse; background:white; border-radius:12px; overflow:hidden; }
+    th { background:linear-gradient(135deg,#1e293b 0%,#334155 100%); color:white; padding:12px; text-align:center; font-weight:600; font-size:0.85rem; border-right:1px solid rgba(255,255,255,0.06); }
+    td { padding:10px; text-align:center; border-bottom:1px solid #e2e8f0; border-right:1px solid #e2e8f0; }
+    .name-cell { text-align:left; padding-left:18px; font-weight:600; background:#f1f5f9; }
+    .target-input, .calls-input, .inquiry-input { width:80px; padding:6px; border-radius:6px; border:2px solid #e2e8f0; text-align:center; font-weight:600; }
+    .calls-input { width:60px; background:#e0f2fe; }
+    .inquiry-input { width:80px; background:#dcfce7; }
+    .status-badge { padding:6px 10px; border-radius:8px; font-size:0.8rem; font-weight:700; }
+    .status-achieved { background:#dcfce7; color:#16a34a; border:1px solid #16a34a; }
+    .status-above { background:#dbeafe; color:#2563eb; border:1px solid #2563eb; }
+    .status-below { background:#fff1f2; color:#dc2626; border:1px solid #dc2626; }
+    .total-cell { font-weight:700; font-size:1rem; background:#f1f5f9; }
+    .charts-section { padding:20px; background:#f8fafc; }
+    .charts-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(320px,1fr)); gap:18px; margin-bottom:20px; }
+    .chart-container { background:white; padding:14px; border-radius:10px; box-shadow:0 4px 6px rgba(0,0,0,0.05); }
+    .summary-section { background:white; padding:18px; border-radius:12px; box-shadow:0 4px 6px rgba(0,0,0,0.05); }
+    .month-summary { margin-top:16px; padding:18px; background:linear-gradient(135deg,#1e293b 0%,#334155 100%); border-radius:12px; color:white; }
+    /* Login overlay */
+    .login-overlay { position:fixed; inset:0; background:rgba(2,6,23,0.6); display:flex; align-items:center; justify-content:center; z-index:9999; }
+    .login-box { background:white; padding:24px; border-radius:12px; width:420px; box-shadow:0 30px 60px rgba(0,0,0,0.25); }
+    .login-box h3 { margin:0 0 12px; font-size:1.1rem; }
+    .login-row { display:flex; gap:8px; margin-bottom:10px; }
+    .small-note { font-size:0.85rem; color:#64748b; margin-top:8px; }
+    @media (max-width:768px){ .dashboard-header{ flex-direction:column; align-items:flex-start; gap:10px } table.performance-table th, table.performance-table td { padding:8px } .target-input,.calls-input,.inquiry-input{ width:60px } }
+  </style>
+</head>
+<body>
+  <!-- Login overlay (shows until user logs in or chooses guest) -->
+  <div id="loginOverlay" class="login-overlay" style="display:none;">
+    <div class="login-box">
+      <h3>Login / Enter Dashboard</h3>
+      <div class="login-row">
+        <input id="loginPassword" type="password" placeholder="Enter password (Admin or Sales)" style="flex:1; padding:8px; border-radius:6px; border:2px solid #e2e8f0;" />
+        <button class="btn primary" onclick="doLogin()">Enter</button>
+      </div>
+      <div style="display:flex; gap:8px; margin-bottom:8px;">
+        <button class="btn" onclick="continueAsGuest()">Continue as Guest</button>
+        <button class="btn" onclick="prefillAdmin()">Admin (quick)</button>
+      </div>
+      <div class="small-note">Admin password: <strong>Milo@1403</strong> — Sales password: <strong>Sales123</strong></div>
+      <div class="small-note">Guest: view-only (Target can't be edited). Admin can edit targets and see admin controls.</div>
+    </div>
+  </div>
+
+  <div class="container" id="mainContainer" style="display:none;">
+    <div class="dashboard-header">
+      <div class="title-block">
+        <div class="dashboard-title">📊 Team Performance Dashboard</div>
+        <div class="dashboard-subtitle">Shared Sales Team Performance Tracking</div>
+      </div>
+      <div class="header-actions">
+        <div id="userInfo" style="color:white; margin-right:6px;">Not logged in</div>
+        <button id="logoutBtn" class="btn ghost" style="display:none;" onclick="doLogout()">Logout</button>
+      </div>
+    </div>
+
+    <div class="week-selector">
+      <div class="controls-row">
+        <button class="btn" onclick="changeWeek(-1)">← Prev</button>
+        <button class="btn primary" onclick="changeWeek(0)">Current Week</button>
+        <button class="btn" onclick="changeWeek(1)">Next →</button>
+        <div style="width:12px"></div>
+        <label><input type="checkbox" id="perDayToggle" onchange="onPerDayToggle()" /> Target is per day</label>
+      </div>
+
+      <div class="controls-row">
+        <div class="current-week" id="currentWeekDisplay">Week 1 - October 2025</div>
+        <div style="width:18px"></div>
+        <div class="date-controls">
+          <select id="monthSelect" onchange="updateDate()">
+            <option value="1">January</option><option value="2">February</option><option value="3">March</option><option value="4">April</option>
+            <option value="5">May</option><option value="6">June</option><option value="7">July</option><option value="8">August</option>
+            <option value="9">September</option><option value="10" selected>October</option>
+            <option value="11">November</option><option value="12">December</option>
+          </select>
+          <input id="yearInput" type="number" value="2025" min="2020" max="2035" onchange="updateDate()" />
+        </div>
+      </div>
+    </div>
+
+    <div class="table-container">
+      <table class="performance-table" id="performanceTable">
+        <thead>
+          <tr>
+            <th>Team Member</th>
+            <th>Weekly Target</th>
+            <th id="day1">Mon<br><span style="font-size:0.8em">Oct 1</span></th>
+            <th id="day2">Tue<br><span style="font-size:0.8em">Oct 2</span></th>
+            <th id="day3">Wed<br><span style="font-size:0.8em">Oct 3</span></th>
+            <th id="day4">Thu<br><span style="font-size:0.8em">Oct 4</span></th>
+            <th id="day6">Sat<br><span style="font-size:0.8em">Oct 6</span></th>
+            <th id="day7">Sun<br><span style="font-size:0.8em">Oct 7</span></th>
+            <th>Total Calls</th>
+            <th>Status</th>
+            <th>New Inquiries</th>
+          </tr>
+        </thead>
+        <tbody id="tableBody"></tbody>
+      </table>
+    </div>
+
+    <div class="charts-section">
+      <h3 style="text-align:center; margin:6px 0 14px;">📈 Weekly Performance Charts</h3>
+      <div class="charts-grid" id="chartsGrid"></div>
+
+      <div class="summary-section">
+        <h3 style="text-align:center; margin:0 0 12px;">🏆 Team Rankings</h3>
+        <div class="ranking-list" id="weeklyRankings"></div>
+      </div>
+
+      <div class="month-summary">
+        <h4 style="margin:0 0 12px;">📅 Monthly Summary</h4>
+        <div style="display:grid; grid-template-columns: 1fr 1fr; gap:12px;">
+          <canvas id="monthlyChart" width="400" height="200"></canvas>
+          <div id="monthlyStats" style="color:white;"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+<script>
+  /* ========== Config & initial data ========== */
+  const ADMIN_PASS = 'Milo@1403';
+  const SALES_PASS = 'Sales123';
+  const teamMembers = ['Negar','Soraya','Ali','Erfan','Anis','Alireza','Shayan','Ramin','Nazanin'];
+  let currentWeek = 1, currentMonth = 10, currentYear = 2025;
+  let weeklyData = {}; // structure: weeklyData[week][member] = { target, dailyCalls: [6], inquiries }
+  const WORKING_DAYS = 6; // Mon,Tue,Wed,Thu,Sat,Sun (Friday excluded)
+
+  /* ========== Initialize data for 4 weeks ========== */
+  function initializeData() {
+    weeklyData = {};
+    for (let w=1; w<=4; w++){
+      weeklyData[w] = {};
+      teamMembers.forEach(m=>{
+        weeklyData[w][m] = {
+          // default target is weekly number (will be interpreted depending on perDay toggle)
+          target: 60,
+          dailyCalls: [0,0,0,0,0,0], // Mon,Tue,Wed,Thu,Sat,Sun
+          inquiries: 0
+        };
+      });
+    }
+  }
+
+  /* ========== Auth / login UI ========== */
+  function showLogin(show=true){
+    document.getElementById('loginOverlay').style.display = show ? 'flex' : 'none';
+    document.getElementById('mainContainer').style.display = show ? 'none' : 'block';
+  }
+
+  function doLogin(){
+    const pw = document.getElementById('loginPassword').value.trim();
+    if (!pw) return alert('Please enter password or choose Guest.');
+    if (pw === ADMIN_PASS){
+      sessionStorage.setItem('role','admin');
+      sessionStorage.setItem('user','Admin');
+    } else if (pw === SALES_PASS){
+      sessionStorage.setItem('role','sales');
+      sessionStorage.setItem('user','SalesTeam');
+    } else {
+      alert('Password not recognized. Use Admin or Sales password, or Continue as Guest.');
+      return;
+    }
+    postLoginSetup();
+  }
+
+  function prefillAdmin(){ document.getElementById('loginPassword').value = ADMIN_PASS; }
+  function continueAsGuest(){ sessionStorage.setItem('role','guest'); sessionStorage.setItem('user','Guest'); postLoginSetup(); }
+
+  function postLoginSetup(){
+    showLogin(false);
+    updateUserInfo();
+    renderAccessControls();
+    generateTable(); updateCharts();
+    document.getElementById('logoutBtn').style.display = 'inline-block';
+  }
+
+  function updateUserInfo(){
+    const role = sessionStorage.getItem('role') || 'guest';
+    const user = sessionStorage.getItem('user') || 'Guest';
+    document.getElementById('userInfo').textContent = `${user} (${role})`;
+  }
+
+  function doLogout(){
+    sessionStorage.removeItem('role'); sessionStorage.removeItem('user');
+    document.getElementById('logoutBtn').style.display = 'none';
+    showLogin(true);
+  }
+
+  /* ========== Rendering table & controls ========== */
+  function generateTable(){
+    const tbody = document.getElementById('tableBody');
+    tbody.innerHTML = '';
+    const role = sessionStorage.getItem('role') || 'guest';
+    const usePerDay = document.getElementById('perDayToggle').checked;
+
+    teamMembers.forEach(member=>{
+      const row = document.createElement('tr');
+      const d = weeklyData[currentWeek][member];
+      const totalCalls = d.dailyCalls.reduce((s,v)=>s+v,0);
+
+      // compute effective weekly target depending on per-day toggle
+      const effectiveTarget = usePerDay ? d.target * WORKING_DAYS : d.target;
+
+      // status
+      let status = '', cls = '';
+      if (totalCalls >= effectiveTarget){
+        status = totalCalls > effectiveTarget ? 'Above Target' : 'Target Achieved';
+        cls = totalCalls > effectiveTarget ? 'status-above' : 'status-achieved';
+      } else { status = 'Below Target'; cls = 'status-below'; }
+
+      // Target input: enabled only for admin
+      const targetDisabled = (role === 'admin') ? '' : 'disabled';
+
+      row.innerHTML = `
+        <td class="name-cell">${member}</td>
+        <td>
+          <input type="number" class="target-input" value="${d.target}" min="0" ${targetDisabled}
+                 onchange="updateTarget('${member}', this.value)" />
+        </td>
+        ${d.dailyCalls.map((calls, idx)=>`
+          <td><input type="number" class="calls-input" value="${calls}" min="0"
+                     onchange="updateDailyCalls('${member}', ${idx}, this.value)" /></td>
+        `).join('')}
+        <td class="total-cell">${totalCalls}</td>
+        <td><div class="status-badge ${cls}">${status}</div></td>
+        <td><input type="number" class="inquiry-input" value="${d.inquiries}" min="0"
+                   onchange="updateInquiries('${member}', this.value)" /></td>
+      `;
+      tbody.appendChild(row);
+    });
+  }
+
+  function renderAccessControls(){
+    // When role changes, enable/disable target inputs
+    const role = sessionStorage.getItem('role') || 'guest';
+    if (role === 'admin') {
+      // admin can edit target
+      document.querySelectorAll('.target-input').forEach(i=>i.removeAttribute('disabled'));
+    } else {
+      document.querySelectorAll('.target-input').forEach(i=>i.setAttribute('disabled','true'));
+    }
+    updateUserInfo();
+  }
+
+  /* ========== Update handlers ========== */
+  function updateTarget(member, value){
+    weeklyData[currentWeek][member].target = parseInt(value) || 0;
+    generateTable();
+    updateCharts();
+  }
+  function updateDailyCalls(member, dayIndex, value){
+    weeklyData[currentWeek][member].dailyCalls[dayIndex] = parseInt(value) || 0;
+    generateTable();
+    updateCharts();
+  }
+  function updateInquiries(member, value){
+    weeklyData[currentWeek][member].inquiries = parseInt(value) || 0;
+    generateTable();
+    updateCharts();
+  }
+
+  /* ========== Week / Date navigation ========== */
+  function changeWeek(dir){
+    if (dir === 0) currentWeek = 1;
+    else currentWeek = Math.max(1, Math.min(4, currentWeek + dir));
+    updateWeekDisplay(); generateTable(); updateCharts();
+  }
+  function updateDate(){
+    currentMonth = parseInt(document.getElementById('monthSelect').value);
+    currentYear = parseInt(document.getElementById('yearInput').value);
+    updateWeekDisplay(); generateTable(); updateCharts();
+  }
+  function updateWeekDisplay(){
+    const months = ['January','February','March','April','May','June','July','August','September','October','November','December'];
+    document.getElementById('currentWeekDisplay').textContent = `Week ${currentWeek} - ${months[currentMonth-1]} ${currentYear}`;
+    // update headers (Mon, Tue, Wed, Thu, Sat, Sun) with correct dates
+    const startDate = new Date(currentYear, currentMonth-1, (currentWeek-1)*7 + 1);
+    const dayIds = ['day1','day2','day3','day4','day6','day7'];
+    const dayNames = ['Mon','Tue','Wed','Thu','Sat','Sun'];
+    const offsets = [0,1,2,3,5,6];
+    dayIds.forEach((id,i)=>{
+      const dt = new Date(startDate);
+      dt.setDate(startDate.getDate() + offsets[i]);
+      document.getElementById(id).innerHTML = `${dayNames[i]}<br><span style="font-size:0.8em">${months[dt.getMonth()].substr(0,3)} ${dt.getDate()}</span>`;
+    });
+  }
+
+  /* ========== Charts & Rankings ========== */
+  let monthlyChartInstance = null;
+  function updateCharts(){
+    generateIndividualCharts();
+    generateWeeklyRankings();
+    generateMonthlyChart();
+    renderAccessControls();
+  }
+
+  function generateIndividualCharts(){
+    const grid = document.getElementById('chartsGrid');
+    grid.innerHTML = '';
+    const usePerDay = document.getElementById('perDayToggle').checked;
+
+    teamMembers.forEach(member=>{
+      const d = weeklyData[currentWeek][member];
+      const totalCalls = d.dailyCalls.reduce((s,v)=>s+v,0);
+      const effectiveTarget = usePerDay ? d.target * WORKING_DAYS : d.target;
+
+      const div = document.createElement('div');
+      div.className = 'chart-container';
+      div.innerHTML = `<div style="font-weight:700; text-align:center; margin-bottom:8px;">${member} — Calls vs Inquiries</div>
+        <canvas id="chart-${member}" width="300" height="180"></canvas>`;
+      grid.appendChild(div);
+
+      const ctx = document.getElementById(`chart-${member}`).getContext('2d');
+      new Chart(ctx, {
+        type: 'bar',
+        data: {
+          labels: ['Total Calls','Target','New Inquiries'],
+          datasets: [{ data:[totalCalls,effectiveTarget,d.inquiries], backgroundColor:['#4f46e5','#f59e0b','#10b981'], borderRadius:6 }]
+        },
+        options: { responsive:true, plugins:{legend:{display:false}}, scales:{ y:{ beginAtZero:true } } }
+      });
+    });
+  }
+
+  function generateWeeklyRankings(){
+    const container = document.getElementById('weeklyRankings');
+    const usePerDay = document.getElementById('perDayToggle').checked;
+    const stats = teamMembers.map(m=>{
+      const d = weeklyData[currentWeek][m];
+      const totalCalls = d.dailyCalls.reduce((s,v)=>s+v,0);
+      const effectiveTarget = usePerDay ? d.target * WORKING_DAYS : d.target;
+      const targetPct = effectiveTarget>0 ? (totalCalls/effectiveTarget*100).toFixed(1) : '0.0';
+      const efficiency = totalCalls>0 ? (d.inquiries/totalCalls*100).toFixed(1) : '0.0';
+      let score = totalCalls + d.inquiries*3;
+      if (totalCalls >= effectiveTarget) score += 20;
+      if (totalCalls > effectiveTarget) score += 10;
+      return { name:m, totalCalls, inquiries:d.inquiries, effectiveTarget, targetPct, efficiency, score };
+    }).sort((a,b)=>b.score-a.score);
+
+    container.innerHTML = stats.map((s,i)=>`
+      <div class="ranking-item ${i===0?'top-performer':''}">
+        <div style="display:flex;gap:12px;align-items:center;">
+          <div class="ranking-position">#${i+1}</div>
+          <div class="ranking-name">${s.name} ${i===0?'🏆':''}</div>
+        </div>
+        <div class="ranking-stats">
+          <strong>${s.totalCalls}</strong> calls (${s.targetPct}% of target)<br>
+          <strong>${s.inquiries}</strong> inquiries — <strong>${s.efficiency}%</strong> conv.<br>
+          Score: <strong>${s.score}</strong>
+        </div>
+      </div>`).join('');
+  }
+
+  function generateMonthlyChart(){
+    const ctx = document.getElementById('monthlyChart').getContext('2d');
+    const usePerDay = document.getElementById('perDayToggle').checked;
+    const weeks = [1,2,3,4].map(w=>{
+      let totalCalls=0, totalInquiries=0, totalTargets=0;
+      teamMembers.forEach(m=>{
+        const d = weeklyData[w][m];
+        totalCalls += d.dailyCalls.reduce((s,v)=>s+v,0);
+        totalInquiries += d.inquiries;
+        totalTargets += usePerDay ? d.target * WORKING_DAYS : d.target;
+      });
+      return { totalCalls, totalInquiries, totalTargets };
+    });
+
+    const labels = ['Week1','Week2','Week3','Week4'];
+    const dataCalls = weeks.map(w=>w.totalCalls);
+    const dataTargets = weeks.map(w=>w.totalTargets);
+    const dataInq = weeks.map(w=>w.totalInquiries);
+
+    if (monthlyChartInstance) monthlyChartInstance.destroy();
+    monthlyChartInstance = new Chart(ctx, {
+      type:'line',
+      data:{ labels, datasets:[
+        { label:'Total Calls', data:dataCalls, borderColor:'#4f46e5', backgroundColor:'rgba(79,70,229,0.08)', tension:0.4 },
+        { label:'Total Targets', data:dataTargets, borderColor:'#f59e0b', backgroundColor:'rgba(245,158,11,0.08)', tension:0.4 },
+        { label:'Total Inquiries', data:dataInq, borderColor:'#10b981', backgroundColor:'rgba(16,185,129,0.08)', tension:0.4 }
+      ]},
+      options:{ responsive:true, plugins:{legend:{labels:{color:'white'}}}, scales:{ x:{ ticks:{color:'white'}, grid:{color:'rgba(255,255,255,0.08)'}}, y:{ ticks:{color:'white'}, grid:{color:'rgba(255,255,255,0.08)'}, beginAtZero:true } } }
+    });
+
+    const totalCalls = weeks.reduce((s,w)=>s+w.totalCalls,0);
+    const totalTargets = weeks.reduce((s,w)=>s+w.totalTargets,0);
+    const totalInquiries = weeks.reduce((s,w)=>s+w.totalInquiries,0);
+    const conv = totalCalls>0 ? (totalInquiries/totalCalls*100).toFixed(1) : '0.0';
+    const targetAch = totalTargets>0 ? (totalCalls/totalTargets*100).toFixed(1) : '0.0';
+
+    document.getElementById('monthlyStats').innerHTML = `
+      <div><strong>Total Calls:</strong> ${totalCalls}</div>
+      <div><strong>Total Targets:</strong> ${totalTargets}</div>
+      <div><strong>Target Achievement:</strong> ${targetAch}%</div>
+      <div><strong>Total Inquiries:</strong> ${totalInquiries}</div>
+      <div><strong>Conversion Rate:</strong> ${conv}%</div>
+      <div><strong>Team Size:</strong> ${teamMembers.length}</div>
+    `;
+  }
+
+  /* ========== Hooks & startup ========== */
+  function onPerDayToggle(){ generateTable(); updateCharts(); }
+
+  // init
+  initializeData();
+  // show login initially if no role
+  if (!sessionStorage.getItem('role')) showLogin(true);
+  else { showLogin(false); updateUserInfo(); document.getElementById('logoutBtn').style.display='inline-block'; }
+
+  // initial display
+  updateWeekDisplay();
+  generateTable();
+  updateCharts();
+
+</script>
+</body>
+</html>
